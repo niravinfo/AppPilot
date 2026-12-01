@@ -57,6 +57,23 @@ public class WindowsServiceControllerTests
         Assert.Contains("Administrator permission was declined", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("invalid_service_name", "valid service name")]
+    [InlineData("service_not_found", "not found")]
+    [InlineData("unsupported_operation", "unsupported operation")]
+    public async Task BrokerTokens_ShowActionableMessages(string token, string expectedPhrase)
+    {
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+        var broker = new FakeBroker(new AdminBrokerResult(false, token, false));
+        var controller = new WindowsServiceController(NullLogger<WindowsServiceController>.Instance, broker);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => controller.StartAsync(config));
+
+        Assert.Contains(expectedPhrase, exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(token, exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GetStatus_DoesNotTouchBroker()
     {

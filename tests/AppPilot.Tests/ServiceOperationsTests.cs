@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.ServiceProcess;
 using System.Threading.Tasks;
 using AppPilot.AdminBroker;
@@ -54,6 +55,35 @@ public class ServiceOperationsTests
         Assert.False(result.Success);
         Assert.Contains("service_not_found", result.Error, StringComparison.Ordinal);
         Assert.False(runScCalled);
+    }
+
+    [Fact]
+    public async Task RunScAsync_LaunchesScFromAbsoluteSystemPath()
+    {
+        ProcessStartInfo? launched = null;
+        Func<ProcessStartInfo, Process?> start = info =>
+        {
+            launched = info;
+            return Process.Start(new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/c exit 0",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            });
+        };
+
+        var result = await ServiceOperations.RunScAsync(new[] { "start", "AnyWorker" }, start);
+
+        Assert.True(result.Success);
+        Assert.NotNull(launched);
+        Assert.True(Path.IsPathRooted(launched!.FileName), "sc.exe must be launched by absolute path");
+        Assert.Equal("sc.exe", Path.GetFileName(launched.FileName));
+        Assert.True(Path.IsPathRooted(launched.WorkingDirectory),
+            "sc.exe must not inherit an untrusted working directory");
+        Assert.Equal(Path.GetDirectoryName(launched.FileName), launched.WorkingDirectory);
     }
 
     [Fact]

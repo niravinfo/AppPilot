@@ -74,12 +74,24 @@ public class WindowsServiceController : IServiceController
 
         var message = result.WasCancelled
             ? "Administrator permission was declined. No changes were made."
-            : result.Error;
+            : ToUserMessage(result.Error, config.Name);
 
-        _logger.LogError("Broker operation {Operation} failed for {Name}: {Message}",
-            operation, config.Name, message);
+        // Keep the raw broker token in logs while the UI shows actionable text.
+        _logger.LogError("Broker operation {Operation} failed for {Name}: {Error} ({Message})",
+            operation, config.Name, result.Error, message);
         throw new InvalidOperationException(message);
     }
+
+    private static string ToUserMessage(string error, string name) => error switch
+    {
+        "invalid_service_name" =>
+            $"'{name}' is not a valid service name. Use letters, numbers, '.', '_', '-' or spaces (up to 80 characters).",
+        "service_not_found" =>
+            $"Windows service '{name}' was not found. Check the service name or install the service first.",
+        "unsupported_operation" =>
+            "The elevated helper received an unsupported operation. Please retry the action.",
+        _ => error
+    };
 
     public ServiceStatus GetStatus(ManagedServiceConfig config)
     {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.ServiceProcess;
 using System.Threading;
 using System.Threading.Tasks;
@@ -165,9 +166,14 @@ public static class ServiceOperations
 
         try
         {
+            // Absolute path and a trusted working directory: a bare "sc.exe" would be
+            // resolved through the caller's PATH/CWD, which can be user-writable even
+            // though this process is elevated.
+            var systemDirectory = Environment.GetFolderPath(Environment.SpecialFolder.System);
             var startInfo = new ProcessStartInfo
             {
-                FileName = "sc.exe",
+                FileName = Path.Combine(systemDirectory, "sc.exe"),
+                WorkingDirectory = systemDirectory,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
