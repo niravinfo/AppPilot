@@ -55,4 +55,46 @@ public class ServiceOperationsTests
         Assert.Contains("service_not_found", result.Error, StringComparison.Ordinal);
         Assert.False(runScCalled);
     }
+
+    [Fact]
+    public async Task RunScAsync_HungProcess_ReturnsTimeoutFailureAndKillsProcess()
+    {
+        var launchedPid = 0;
+        Func<ProcessStartInfo, Process?> start = _ =>
+        {
+            var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/c ping -n 30 127.0.0.1",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            });
+            launchedPid = process!.Id;
+            return process;
+        };
+
+        var stopwatch = Stopwatch.StartNew();
+        var result = await ServiceOperations.RunScAsync(
+            new[] { "start", "AnyWorker" }, start, timeoutSeconds: 2);
+        stopwatch.Stop();
+
+        Assert.False(result.Success);
+        Assert.Contains("timed out", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10),
+            "Hung sc.exe was not killed promptly");
+
+        var stillRunning = false;
+        try
+        {
+            using var survivor = Process.GetProcessById(launchedPid);
+            stillRunning = !survivor.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            // The process is gone.
+        }
+        Assert.False(stillRunning, "Hung process was left running");
+    }
 }

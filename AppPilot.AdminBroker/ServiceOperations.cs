@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.ServiceProcess;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AppPilot.AdminBroker;
@@ -9,6 +10,7 @@ namespace AppPilot.AdminBroker;
 public static class ServiceOperations
 {
     private const int TimeoutSeconds = 30;
+    internal const int ScTimeoutSeconds = 25;
 
     public static async Task<BrokerResponse> ExecuteAsync(
         BrokerRequest request,
@@ -16,7 +18,7 @@ public static class ServiceOperations
         Func<IEnumerable<string>, Task<(bool Success, string Error)>>? runSc = null)
     {
         getStatus ??= GetStatus;
-        runSc ??= RunScAsync;
+        runSc ??= arguments => RunScAsync(arguments);
 
         if (!Enum.IsDefined(request.Operation))
             return Failure("unsupported_operation");
@@ -154,8 +156,13 @@ public static class ServiceOperations
         }
     }
 
-    private static async Task<(bool Success, string Error)> RunScAsync(IEnumerable<string> arguments)
+    internal static async Task<(bool Success, string Error)> RunScAsync(
+        IEnumerable<string> arguments,
+        Func<ProcessStartInfo, Process?>? startProcess = null,
+        int timeoutSeconds = ScTimeoutSeconds)
     {
+        startProcess ??= Process.Start;
+
         try
         {
             var startInfo = new ProcessStartInfo
@@ -170,13 +177,24 @@ public static class ServiceOperations
             foreach (var argument in arguments)
                 startInfo.ArgumentList.Add(argument);
 
-            using var process = Process.Start(startInfo);
+            using var process = startProcess(startInfo);
             if (process == null)
                 return (false, "Failed to launch sc.exe.");
 
             var outputTask = process.StandardOutput.ReadToEndAsync();
             var errorTask = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                TryKill(process);
+                return (false, $"sc.exe timed out after {timeoutSeconds} seconds.");
+            }
+
             var output = await outputTask;
             var error = await errorTask;
 
@@ -191,6 +209,19 @@ public static class ServiceOperations
         catch (Exception ex)
         {
             return (false, ex.Message);
+        }
+    }
+
+    private static void TryKill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+        catch (Exception)
+        {
+            // Best effort; the process may have exited between the check and Kill().
         }
     }
 

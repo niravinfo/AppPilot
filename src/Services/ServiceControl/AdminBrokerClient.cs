@@ -70,6 +70,16 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
                 Reset();
                 throw;
             }
+            catch (OperationCanceledException)
+            {
+                // The broker's command timeout fired without the caller cancelling.
+                // Treat it like any other lost connection so the next action gets a fresh broker.
+                Reset();
+                return new AdminBrokerResult(
+                    false,
+                    "The elevated helper did not respond in time. Please retry the action.",
+                    false);
+            }
             catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
             {
                 Reset();

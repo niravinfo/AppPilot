@@ -137,6 +137,26 @@ public class AdminBrokerClientTests
     }
 
     [Fact]
+    public async Task TimeoutCancellation_ResetsBrokerAndReturnsClearError()
+    {
+        using var timeoutCts = new CancellationTokenSource();
+        var timingOutPipe = new FakePipe(() => throw new OperationCanceledException(timeoutCts.Token));
+        var workingPipe = new FakePipe(() => new BrokerResponse { Success = true });
+        var factory = new FakePipeFactory(timingOutPipe, workingPipe);
+        var launcher = new FakeLauncher(() => Process.GetCurrentProcess());
+        using var client = new AdminBrokerClient(launcher, factory);
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+
+        var first = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+        var second = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+
+        Assert.False(first.Success);
+        Assert.Contains("did not respond", first.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(second.Success);
+        Assert.Equal(2, factory.CreateCount);
+    }
+
+    [Fact]
     public async Task Dispose_WaitsForInFlightCall()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
