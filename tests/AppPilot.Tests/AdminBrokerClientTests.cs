@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -159,6 +160,86 @@ public class AdminBrokerClientTests
         var result = await execute;
 
         Assert.True(result.Success);
+    }
+
+    [Fact]
+    public async Task Dispose_OnDispatcherThread_DoesNotDeadlockWithInFlightCall()
+    {
+        var pipeName = "AppPilot.AdminBroker.Test." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeServerStream(
+            pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        var requestReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var respond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var serverTask = Task.Run(async () =>
+        {
+            await server.WaitForConnectionAsync();
+            using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
+            using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true)
+            {
+                AutoFlush = true
+            };
+            await reader.ReadLineAsync();
+            requestReceived.TrySetResult();
+            await respond.Task;
+            await writer.WriteLineAsync(JsonSerializer.Serialize(
+                new BrokerResponse { Success = true }, JsonOptions));
+        });
+
+        var context = new SingleThreadSynchronizationContext();
+        var dispatcher = new Thread(context.Run) { IsBackground = true, Name = "TestDispatcher" };
+        dispatcher.Start();
+
+        var client = new AdminBrokerClient(
+            new FakeLauncher(() => Process.GetCurrentProcess()),
+            new FakePipeFactory(new BrokerPipeClient(pipeName)));
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+
+        Task<AdminBrokerResult>? execute = null;
+        var executeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.Post(_ =>
+        {
+            execute = client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+            executeStarted.TrySetResult();
+        }, null);
+
+        await executeStarted.Task;
+        await requestReceived.Task;
+
+        var disposeDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.Post(_ =>
+        {
+            client.Dispose(); // emulates _host.Dispose() inside WPF OnExit on the UI thread
+            disposeDone.TrySetResult();
+        }, null);
+
+        var early = await Task.WhenAny(disposeDone.Task, Task.Delay(150)) == disposeDone.Task;
+        Assert.False(early, "Dispose must wait for the in-flight call");
+
+        respond.TrySetResult();
+        var completed = await Task.WhenAny(disposeDone.Task, Task.Delay(3000)) == disposeDone.Task;
+        Assert.True(completed,
+            "Dispose deadlocked: it blocked the dispatcher whose continuation releases the gate");
+        Assert.True((await execute!).Success);
+
+        context.Stop();
+        await serverTask;
+    }
+
+    private sealed class SingleThreadSynchronizationContext : SynchronizationContext
+    {
+        private readonly BlockingCollection<(SendOrPostCallback, object?)> _queue = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public void Run()
+        {
+            SetSynchronizationContext(this);
+            foreach (var (callback, state) in _queue.GetConsumingEnumerable())
+                callback(state);
+        }
+
+        public void Stop() => _queue.CompleteAdding();
     }
 
     private sealed class BlockingPipe : IBrokerPipeClient

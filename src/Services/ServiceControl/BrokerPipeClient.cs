@@ -29,13 +29,14 @@ public sealed class BrokerPipeClient : IBrokerPipeClient
 
     public async Task<BrokerResponse> SendAsync(BrokerRequest request, CancellationToken cancellationToken)
     {
+        // Callers run on the UI thread; pipe continuations must not be posted back to it.
         try
         {
             if (_stream == null)
             {
                 _stream = new NamedPipeClientStream(
                     ".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-                await _stream.ConnectAsync(ConnectTimeoutMs, cancellationToken);
+                await _stream.ConnectAsync(ConnectTimeoutMs, cancellationToken).ConfigureAwait(false);
 
                 _reader = new StreamReader(_stream, Encoding.UTF8, leaveOpen: true);
                 _writer = new StreamWriter(_stream, new UTF8Encoding(false), 1024, leaveOpen: true)
@@ -45,11 +46,11 @@ public sealed class BrokerPipeClient : IBrokerPipeClient
             }
 
             var json = JsonSerializer.Serialize(request, JsonOptions);
-            await _writer!.WriteLineAsync(json.AsMemory(), cancellationToken);
+            await _writer!.WriteLineAsync(json.AsMemory(), cancellationToken).ConfigureAwait(false);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(CommandTimeoutSeconds));
-            var line = await _reader!.ReadLineAsync(timeout.Token);
+            var line = await _reader!.ReadLineAsync(timeout.Token).ConfigureAwait(false);
 
             if (line == null)
                 throw new IOException("The elevated helper returned no response.");

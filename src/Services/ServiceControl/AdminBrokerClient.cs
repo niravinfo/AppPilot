@@ -36,7 +36,9 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
         ManagedServiceConfig config,
         CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
+        // Dispose() blocks the WPF dispatcher on this gate during shutdown; the gate
+        // must always be released off the dispatcher or the app hangs on exit.
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (!BrokerProtocol.IsValidServiceName(config.Name))
@@ -60,7 +62,7 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
 
             try
             {
-                var response = await _pipe!.SendAsync(request, cancellationToken);
+                var response = await _pipe!.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 return new AdminBrokerResult(response.Success, response.Error, false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
