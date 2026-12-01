@@ -12,7 +12,9 @@ namespace AppPilot.Services.ServiceControl;
 
 public sealed class BrokerPipeClient : IBrokerPipeClient
 {
-    private const int ConnectTimeoutMs = 10_000;
+    // The elevated helper listens for 30 s after its own cold start. Keep the
+    // client window longer so a slow startup is not mistaken for a dead helper.
+    private const int ConnectTimeoutMs = 35_000;
     private const int CommandTimeoutSeconds = 60;
 
     private static readonly JsonSerializerOptions JsonOptions = new()

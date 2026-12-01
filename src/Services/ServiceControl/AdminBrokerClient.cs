@@ -80,7 +80,20 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
                     "The elevated helper did not respond in time. Please retry the action.",
                     false);
             }
-            catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
+            catch (TimeoutException)
+            {
+                // ConnectAsync timed out: the helper has not become ready yet. It may
+                // still be starting, so do not kill it; it exits on its own if no one
+                // connects during its 30 s listen window.
+                _pipe?.Dispose();
+                _pipe = null;
+                _broker = null;
+                return new AdminBrokerResult(
+                    false,
+                    "The elevated helper did not become ready in time. Please retry the action.",
+                    false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Reset();
                 return new AdminBrokerResult(

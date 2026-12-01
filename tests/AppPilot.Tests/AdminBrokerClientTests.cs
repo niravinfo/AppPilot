@@ -61,6 +61,47 @@ public class AdminBrokerClientTests
     }
 
     [Fact]
+    public async Task SendAsync_WaitsForSlowBrokerStartup()
+    {
+        // The broker listens for 30 s after its own cold start. A 10 s client
+        // window can expire while the broker is still initializing.
+        var pipeName = "AppPilot.AdminBroker.Test." + Guid.NewGuid().ToString("N");
+        using var serverCts = new CancellationTokenSource();
+
+        var serverTask = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), serverCts.Token);
+            await using var server = new NamedPipeServerStream(
+                pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            await server.WaitForConnectionAsync(serverCts.Token);
+            using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
+            using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true)
+            {
+                AutoFlush = true
+            };
+
+            await reader.ReadLineAsync();
+            await writer.WriteLineAsync(JsonSerializer.Serialize(
+                new BrokerResponse { Success = true }, JsonOptions));
+        });
+
+        using var client = new BrokerPipeClient(pipeName);
+        try
+        {
+            var response = await client.SendAsync(
+                new BrokerRequest { Operation = BrokerOperation.Start, Name = "MyWorker" },
+                CancellationToken.None);
+
+            Assert.True(response.Success);
+            await serverTask;
+        }
+        finally
+        {
+            serverCts.Cancel();
+        }
+    }
+
+    [Fact]
     public async Task PipeFailure_ResetsBroker()
     {
         var failingPipe = new FakePipe(() => throw new IOException("pipe closed"));
@@ -154,6 +195,41 @@ public class AdminBrokerClientTests
         Assert.Contains("did not respond", first.Error, StringComparison.OrdinalIgnoreCase);
         Assert.True(second.Success);
         Assert.Equal(2, factory.CreateCount);
+    }
+
+    [Fact]
+    public async Task ConnectTimeout_ReportsNotReady_AndLeavesBrokerRunning()
+    {
+        // A connect timeout means the helper has not become ready, not that the
+        // connection was lost. Killing it here would abort a cold start.
+        using var broker = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 60 127.0.0.1 >nul")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Could not start the stand-in broker process.");
+
+        var timingOutPipe = new FakePipe(() => throw new TimeoutException());
+        var workingPipe = new FakePipe(() => new BrokerResponse { Success = true });
+        var factory = new FakePipeFactory(timingOutPipe, workingPipe);
+        var launcher = new FakeLauncher(() => broker);
+        using var client = new AdminBrokerClient(launcher, factory);
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+
+        try
+        {
+            var first = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+
+            Assert.False(first.Success);
+            Assert.Contains("did not become ready", first.Error, StringComparison.OrdinalIgnoreCase);
+            broker.WaitForExit(1000);
+            Assert.False(broker.HasExited,
+                "A broker that is merely still starting must not be killed on connect timeout");
+        }
+        finally
+        {
+            if (!broker.HasExited)
+                broker.Kill();
+        }
     }
 
     [Fact]
