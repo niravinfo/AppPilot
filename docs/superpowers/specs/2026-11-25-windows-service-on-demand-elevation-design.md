@@ -80,6 +80,10 @@ All four were discussed with the product owner; option 3 was selected.
 - Launched by the main app with `--pipe <name> --client-pid <pid> --client-sid <sid>`.
 - Creates a named pipe whose ACL grants access only to the supplied client SID;
   verifies `GetNamedPipeClientProcessId()` equals the supplied PID.
+- Re-identifies the caller at the elevated boundary: the OS-reported connecting
+  PID must belong to the `AppPilot.exe` next to the broker. The command-line
+  SID/PID are only a coarse ACL/sanity check, never proof of identity. A mismatch
+  fails closed before any request is dispatched.
 - Reads newline-delimited JSON requests, dispatches through an operation
   allowlist (`install`, `uninstall`, `start`, `stop`, `shutdown`), writes a
   newline-delimited JSON response.

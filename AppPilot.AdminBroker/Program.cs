@@ -17,10 +17,30 @@ internal static class NativeMethods
 {
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint clientProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern IntPtr OpenProcess(
+        uint dwDesiredAccess,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
+        int dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryFullProcessImageName(
+        IntPtr hProcess,
+        int dwFlags,
+        StringBuilder lpExeName,
+        ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CloseHandle(IntPtr hObject);
 }
 
 internal static class Program
 {
+    internal const int CallerValidationFailedExitCode = 5;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         Converters = { new JsonStringEnumConverter() }
@@ -31,10 +51,29 @@ internal static class Program
         if (!TryParseArgs(args, out var pipeName, out var clientPid, out var clientSid))
             return 2;
 
+        // The legitimate client is always the AppPilot.exe sitting next to this
+        // broker. Identity passed on the command line is not trusted here.
+        var expectedCaller = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AppPilot.exe");
+        var validator = new AppPilotCallerValidator(expectedCaller);
+
+        return await RunAsync(pipeName, clientPid, clientSid!, validator);
+    }
+
+    /// <summary>
+    /// Hosts the broker loop. The caller validator is injected so the elevated
+    /// boundary check is exercised by tests without a production backdoor.
+    /// </summary>
+    internal static async Task<int> RunAsync(
+        string pipeName,
+        int assertedClientPid,
+        string clientSid,
+        IBrokerCallerValidator callerValidator,
+        CancellationToken cancellationToken = default)
+    {
         SecurityIdentifier callerSid;
         try
         {
-            callerSid = new SecurityIdentifier(clientSid!);
+            callerSid = new SecurityIdentifier(clientSid);
         }
         catch (Exception)
         {
@@ -64,7 +103,8 @@ internal static class Program
             0, 0,
             pipeSecurity);
 
-        using var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        connectTimeout.CancelAfter(TimeSpan.FromSeconds(30));
         try
         {
             await server.WaitForConnectionAsync(connectTimeout.Token);
@@ -74,11 +114,16 @@ internal static class Program
             return 3;
         }
 
-        if (!TryGetClientProcessId(server, out var connectedPid) || connectedPid != clientPid)
+        if (!TryGetClientProcessId(server, out var connectedPid) || connectedPid != assertedClientPid)
             return 4;
 
+        // The connecting process is identified by the OS, not by command-line
+        // arguments. Fail closed before reading or dispatching any request.
+        if (!callerValidator.IsAllowed(connectedPid))
+            return CallerValidationFailedExitCode;
+
         using var watchCts = new CancellationTokenSource();
-        var watcher = WatchParentProcessAsync(clientPid, server, watchCts.Token);
+        var watcher = WatchParentProcessAsync(connectedPid, server, watchCts.Token);
 
         using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, leaveOpen: true);
         using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true)

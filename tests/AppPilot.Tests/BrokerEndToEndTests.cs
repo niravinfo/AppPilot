@@ -19,64 +19,42 @@ public class BrokerEndToEndTests
         var sid = WindowsIdentity.GetCurrent().User?.Value;
         Assert.False(string.IsNullOrWhiteSpace(sid));
 
-        var brokerDll = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AppPilot.AdminBroker.dll");
-        Assert.True(File.Exists(brokerDll), "Broker output was not copied to the test directory");
-
-        var startInfo = new ProcessStartInfo
+        // The broker identifies the connecting process itself and requires its image
+        // to be the AppPilot.exe that sits next to the broker executable.
+        string expectedImage;
+        using (var process = Process.GetCurrentProcess())
         {
-            FileName = "dotnet",
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add(brokerDll);
-        startInfo.ArgumentList.Add("--pipe");
-        startInfo.ArgumentList.Add(pipeName);
-        startInfo.ArgumentList.Add("--client-pid");
-        startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
-        startInfo.ArgumentList.Add("--client-sid");
-        startInfo.ArgumentList.Add(sid!);
-
-        using var broker = Process.Start(startInfo);
-        Assert.NotNull(broker);
-
-        try
-        {
-            using var client = new BrokerPipeClient(pipeName);
-
-            var unknown = await client.SendAsync(
-                new BrokerRequest { Operation = (BrokerOperation)99, Name = "AnyWorker" },
-                CancellationToken.None);
-            Assert.False(unknown.Success);
-            Assert.Equal("unsupported_operation", unknown.Error);
-
-            var invalidName = await client.SendAsync(
-                new BrokerRequest { Operation = BrokerOperation.Start, Name = "bad;name" },
-                CancellationToken.None);
-            Assert.False(invalidName.Success);
-            Assert.Equal("invalid_service_name", invalidName.Error);
-
-            var shutdown = await client.SendAsync(
-                new BrokerRequest { Operation = BrokerOperation.Shutdown },
-                CancellationToken.None);
-            Assert.True(shutdown.Success);
-
-            var exitTask = broker.WaitForExitAsync();
-            var completed = await Task.WhenAny(exitTask, Task.Delay(10_000));
-            Assert.Equal(exitTask, completed);
+            expectedImage = process.MainModule?.FileName
+                            ?? throw new InvalidOperationException("Current process image path is unavailable.");
         }
-        finally
-        {
-            try
-            {
-                if (!broker.HasExited)
-                    broker.Kill();
-            }
-            catch (Exception)
-            {
-                // Best effort.
-            }
-        }
+
+        var brokerTask = Program.RunAsync(
+            pipeName,
+            Environment.ProcessId,
+            sid!,
+            new AppPilotCallerValidator(expectedImage));
+
+        using var client = new BrokerPipeClient(pipeName);
+
+        var unknown = await client.SendAsync(
+            new BrokerRequest { Operation = (BrokerOperation)99, Name = "AnyWorker" },
+            CancellationToken.None);
+        Assert.False(unknown.Success);
+        Assert.Equal("unsupported_operation", unknown.Error);
+
+        var invalidName = await client.SendAsync(
+            new BrokerRequest { Operation = BrokerOperation.Start, Name = "bad;name" },
+            CancellationToken.None);
+        Assert.False(invalidName.Success);
+        Assert.Equal("invalid_service_name", invalidName.Error);
+
+        var shutdown = await client.SendAsync(
+            new BrokerRequest { Operation = BrokerOperation.Shutdown },
+            CancellationToken.None);
+        Assert.True(shutdown.Success);
+
+        var completed = await Task.WhenAny(brokerTask, Task.Delay(10_000));
+        Assert.Equal(brokerTask, completed);
+        Assert.Equal(0, await brokerTask);
     }
 }

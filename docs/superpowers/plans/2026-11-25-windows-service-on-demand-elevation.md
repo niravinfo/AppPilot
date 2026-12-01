@@ -16,6 +16,8 @@
 - Main app manifest `asInvoker`; broker manifest `requireAdministrator`.
 - Broker accepts only `BrokerOperation` values; never a raw command string.
 - Pipe ACL grants access only to the caller-supplied SID; connecting PID must match.
+- The elevated boundary re-identifies the connecting process and accepts only the
+  `AppPilot.exe` beside the broker; command-line identity is not trusted.
 - `runas` launches must set `UseShellExecute = true` and use an absolute exe path.
 - Broker exe must land next to `AppPilot.exe` on build and publish.
 - No changes to process-based service management or public `IServiceController` signatures.

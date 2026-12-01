@@ -69,11 +69,30 @@ public sealed class BrokerPipeClient : IBrokerPipeClient
 
     private void Disconnect()
     {
-        _writer?.Dispose();
-        _reader?.Dispose();
-        _stream?.Dispose();
+        // A rejected or crashed broker can close the pipe while the writer still
+        // has a buffered flush pending. Cleanup must not mask the original error
+        // or escape from Dispose().
+        DisposeQuietly(_writer);
+        DisposeQuietly(_reader);
+        DisposeQuietly(_stream);
         _writer = null;
         _reader = null;
         _stream = null;
+    }
+
+    private static void DisposeQuietly(IDisposable? disposable)
+    {
+        try
+        {
+            disposable?.Dispose();
+        }
+        catch (IOException)
+        {
+            // The peer is gone; nothing left to flush.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
     }
 }
