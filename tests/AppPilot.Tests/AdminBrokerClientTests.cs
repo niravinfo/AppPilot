@@ -122,6 +122,46 @@ public class AdminBrokerClientTests
     }
 
     [Fact]
+    public async Task BrokerExitedBetweenActions_RelaunchesWithinSameAction()
+    {
+        // Establish a working broker, let it die while idle, then verify the
+        // next action relaunches it and still executes instead of failing once.
+        using var dyingBroker = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Could not start the stand-in broker.");
+        var launchCount = 0;
+        var launcher = new FakeLauncher(() =>
+            Interlocked.Increment(ref launchCount) == 1
+                ? dyingBroker
+                : Process.GetCurrentProcess());
+
+        var sendCount = 0;
+        var usedPipe = new FakePipe(() =>
+            Interlocked.Increment(ref sendCount) == 1
+                ? new BrokerResponse { Success = true }
+                : throw new IOException("pipe closed"));
+        var freshPipe = new FakePipe(() => new BrokerResponse { Success = true });
+        var factory = new FakePipeFactory(usedPipe, freshPipe);
+
+        using var client = new AdminBrokerClient(launcher, factory);
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+
+        var first = await client.ExecuteAsync(
+            BrokerOperation.Start, config, CancellationToken.None);
+        Assert.True(first.Success);
+
+        Assert.True(dyingBroker.WaitForExit(10_000), "Stand-in broker should exit while idle.");
+        var second = await client.ExecuteAsync(
+            BrokerOperation.Start, config, CancellationToken.None);
+
+        Assert.True(second.Success);
+        Assert.Equal(2, launcher.Calls);
+        Assert.Equal(2, factory.CreateCount);
+    }
+
+    [Fact]
     public async Task CanceledElevation_IsReportedWithoutStartingPipe()
     {
         var factory = new FakePipeFactory();

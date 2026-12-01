@@ -44,6 +44,12 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
             if (!BrokerProtocol.IsValidServiceName(config.Name))
                 return new AdminBrokerResult(false, "invalid_service_name", false);
 
+            // A broker that exited while idle leaves a stale pipe behind. Tear it
+            // down here so this action relaunches the broker and still runs the
+            // operation, instead of failing once and needing a second click.
+            if (IsExited(_broker))
+                Reset();
+
             if (_pipe == null)
             {
                 var startResult = StartBroker();
@@ -105,6 +111,27 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private static bool IsExited(Process? process)
+    {
+        if (process == null)
+            return false;
+
+        try
+        {
+            return process.HasExited;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (Win32Exception)
+        {
+            // An elevated broker may not be queryable from the unelevated app.
+            // Treat it as alive so a healthy broker is never relaunched.
+            return false;
         }
     }
 
