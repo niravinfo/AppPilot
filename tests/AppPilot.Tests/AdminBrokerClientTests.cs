@@ -273,6 +273,66 @@ public class AdminBrokerClientTests
     }
 
     [Fact]
+    public async Task ConnectTimeout_RetriesSameBrokerInsteadOfReprompting()
+    {
+        // A connect timeout can leave a slow-starting broker alive. The retry
+        // must attach to that same helper: launching another one would trigger
+        // a second UAC prompt in the same session.
+        var sendCount = 0;
+        var retryPipe = new FakePipe(() =>
+            Interlocked.Increment(ref sendCount) == 1
+                ? throw new TimeoutException()
+                : new BrokerResponse { Success = true });
+        var unusedFreshPipe = new FakePipe(() => new BrokerResponse { Success = true });
+        var factory = new FakePipeFactory(retryPipe, unusedFreshPipe);
+        var launcher = new FakeLauncher(() => Process.GetCurrentProcess());
+        using var client = new AdminBrokerClient(launcher, factory);
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+
+        var first = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+        var second = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+
+        Assert.False(first.Success);
+        Assert.Contains("did not become ready", first.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(second.Success);
+        Assert.Equal(1, launcher.Calls);
+        Assert.Equal(1, factory.CreateCount);
+    }
+
+    [Fact]
+    public async Task ConnectTimeout_BrokerExitedBeforeRetry_RelaunchesOnNextAction()
+    {
+        // Retaining the broker is only valid while it is still alive. Once its
+        // listen window has expired and it has exited, the next action starts a
+        // fresh helper.
+        using var dyingBroker = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Could not start the stand-in broker process.");
+        var launchCount = 0;
+        var launcher = new FakeLauncher(() =>
+            Interlocked.Increment(ref launchCount) == 1
+                ? dyingBroker
+                : Process.GetCurrentProcess());
+
+        var timingOutPipe = new FakePipe(() => throw new TimeoutException());
+        var freshPipe = new FakePipe(() => new BrokerResponse { Success = true });
+        var factory = new FakePipeFactory(timingOutPipe, freshPipe);
+        using var client = new AdminBrokerClient(launcher, factory);
+        var config = new ManagedServiceConfig { Name = "MyWorker" };
+
+        var first = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+        Assert.False(first.Success);
+        Assert.True(dyingBroker.WaitForExit(10_000), "Stand-in broker should exit while idle.");
+        var second = await client.ExecuteAsync(BrokerOperation.Start, config, CancellationToken.None);
+
+        Assert.True(second.Success);
+        Assert.Equal(2, launcher.Calls);
+        Assert.Equal(2, factory.CreateCount);
+    }
+
+    [Fact]
     public async Task Dispose_WaitsForInFlightCall()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

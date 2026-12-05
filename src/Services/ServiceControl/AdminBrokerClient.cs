@@ -89,11 +89,11 @@ public sealed class AdminBrokerClient : IAdminBrokerClient
             catch (TimeoutException)
             {
                 // ConnectAsync timed out: the helper has not become ready yet. It may
-                // still be starting, so do not kill it; it exits on its own if no one
-                // connects during its 30 s listen window.
-                _pipe?.Dispose();
-                _pipe = null;
-                _broker = null;
+                // still be starting, so keep the pipe and broker. The next action retries
+                // the same elevated helper instead of launching a second one and showing
+                // another UAC prompt. A helper that never gets a connection exits on its
+                // own once its 30 s listen window expires; the IsExited check at the top
+                // of the next action tears it down and relaunches then.
                 return new AdminBrokerResult(
                     false,
                     "The elevated helper did not become ready in time. Please retry the action.",
