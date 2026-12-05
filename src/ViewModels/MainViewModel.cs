@@ -452,12 +452,13 @@ public partial class MainViewModel : ViewModelBase
             service.LastChecked = DateTime.Now;
 
             // Set the real error when health check fails, clear it when healthy,
-            // and leave it untouched when Stopped so the last user-action error stays visible.
+            // and keep a user-action error visible until the next user action clears it.
             if (healthError != null)
             {
+                service.HasUserActionError = false;
                 service.ErrorMessage = healthError;
             }
-            else if (status == ServiceStatus.Running)
+            else if (status == ServiceStatus.Running && !service.HasUserActionError)
             {
                 service.ErrorMessage = string.Empty;
             }

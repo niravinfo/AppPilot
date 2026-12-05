@@ -35,6 +35,10 @@ public partial class ServiceItemViewModel : ViewModelBase
     [ObservableProperty]
     private string _errorMessage = string.Empty;
 
+    // Set when an error came from a user action so status refreshes never hide it
+    // while the service still reports Running (e.g. a declined UAC prompt).
+    internal bool HasUserActionError { get; set; }
+
     public DateTime LastChecked { get; set; }
 
     private DateTime _nextRefreshTime = DateTime.MinValue;
@@ -333,6 +337,7 @@ public partial class ServiceItemViewModel : ViewModelBase
         try
         {
             ErrorMessage = string.Empty;
+            HasUserActionError = false;
             var originalStatus = Status;
             Status = ServiceStatus.Starting;
 
@@ -423,9 +428,11 @@ public partial class ServiceItemViewModel : ViewModelBase
     /// </summary>
     internal async Task StopCoreAsync()
     {
+        var originalStatus = Status;
         try
         {
             ErrorMessage = string.Empty;
+            HasUserActionError = false;
             Status = ServiceStatus.Stopping;
 
             if (Config.Type == ServiceType.Worker && Config.UseWindowsService)
@@ -445,18 +452,24 @@ public partial class ServiceItemViewModel : ViewModelBase
                 }
                 else
                 {
+                    Status = originalStatus;
                     ErrorMessage = $"Cannot find the running process for '{Config.DisplayName}'.";
+                    HasUserActionError = true;
                 }
             }
         }
         catch (OperationCanceledException)
         {
+            Status = originalStatus;
             ErrorMessage = "Operation timed out or was cancelled.";
+            HasUserActionError = true;
         }
         catch (Exception ex)
         {
+            Status = originalStatus;
             _logger.LogError(ex, "Error stopping service {Name}", Config.Name);
             ErrorMessage = ex.Message;
+            HasUserActionError = true;
         }
         // Ensure CanStop/CanRestart are correct for worker services in both modes
         // Status logic is handled in MainViewModel, which is now correct for both modes
@@ -493,6 +506,7 @@ public partial class ServiceItemViewModel : ViewModelBase
         try
         {
             ErrorMessage = string.Empty;
+            HasUserActionError = false;
             if (!System.IO.File.Exists(Config.ExecutablePath))
             {
                 ErrorMessage = $"Executable not found: {Config.ExecutablePath}";
@@ -528,16 +542,19 @@ public partial class ServiceItemViewModel : ViewModelBase
         try
         {
             ErrorMessage = string.Empty;
+            HasUserActionError = false;
             await _windowsServiceController.UninstallAsync(Config);
         }
         catch (OperationCanceledException)
         {
             ErrorMessage = "Operation timed out or was cancelled.";
+            HasUserActionError = true;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error uninstalling service {Name}", Config.Name);
             ErrorMessage = ex.Message;
+            HasUserActionError = true;
         }
         finally
         {
