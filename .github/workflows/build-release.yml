@@ -76,13 +76,38 @@ jobs:
             -p:EnableWindowsTargeting=true \
             --output publish/build
 
+      - name: Publish single-file framework-dependent broker
+        run: |
+          dotnet publish AppPilot.AdminBroker/AppPilot.AdminBroker.csproj \
+            --configuration Release \
+            --runtime win-x64 \
+            --no-self-contained \
+            -p:PublishSingleFile=true \
+            -p:DebugType=None \
+            -p:DebugSymbols=false \
+            -p:EnableWindowsTargeting=true \
+            --output publish/broker
+
       - name: Bundle artifact
         run: |
           mkdir -p publish/artifact
           cp publish/build/AppPilot.exe publish/artifact/AppPilot.exe
+          cp publish/broker/AppPilot.AdminBroker.exe publish/artifact/AppPilot.AdminBroker.exe
           cp src/AppData.example.json publish/artifact/AppData.example.json
+
+          for exe in AppPilot.exe AppPilot.AdminBroker.exe; do
+            test -s "publish/artifact/$exe" || { echo "Missing or empty publish/artifact/$exe"; exit 1; }
+          done
+
           cd publish/artifact
-          zip -j ../../AppPilot-v${{ env.VERSION }}-win-x64.zip AppPilot.exe AppData.example.json
+          zip -j ../../AppPilot-v${{ env.VERSION }}-win-x64.zip AppPilot.exe AppPilot.AdminBroker.exe AppData.example.json
+
+      - name: Verify zip contains both executables
+        run: |
+          ZIP="AppPilot-v${{ env.VERSION }}-win-x64.zip"
+          for exe in AppPilot.exe AppPilot.AdminBroker.exe; do
+            unzip -Z1 "$ZIP" | grep -qx "$exe" || { echo "Missing $exe in $ZIP"; exit 1; }
+          done
 
       # softprops/action-gh-release automatically creates the release if the tag
       # does not exist, or updates it (replacing assets) if it already does.

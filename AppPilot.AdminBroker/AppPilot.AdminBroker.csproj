@@ -7,8 +7,13 @@
     <AssemblyName>AppPilot.AdminBroker</AssemblyName>
     <RootNamespace>AppPilot.AdminBroker</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ShouldBeValidatedAsExecutableReference>false</ShouldBeValidatedAsExecutableReference>
     <Version>0.12.0</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AppPilot.AdminBroker.Protocol\AppPilot.AdminBroker.Protocol.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.3" />

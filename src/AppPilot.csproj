@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AppPilot.AdminBroker.Protocol\AppPilot.AdminBroker.Protocol.csproj" />
     <ProjectReference Include="..\AppPilot.AdminBroker\AppPilot.AdminBroker.csproj" />
   </ItemGroup>
 
