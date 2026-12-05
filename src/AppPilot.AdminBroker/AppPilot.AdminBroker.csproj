@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="..\AppPilot.Build.props" />
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>

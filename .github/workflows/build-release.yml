@@ -57,7 +57,7 @@ jobs:
             echo "Using override version: $VERSION"
           else
             # Manual run with no override: fall back to .csproj
-            VERSION=$(dotnet msbuild src/AppPilot.csproj -getProperty:Version -nologo 2>/dev/null | tr -d '[:space:]')
+            VERSION=$(dotnet msbuild src/AppPilot/AppPilot.csproj -getProperty:Version -nologo 2>/dev/null | tr -d '[:space:]')
             echo "Using .csproj version: $VERSION"
           fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
@@ -76,18 +76,18 @@ jobs:
 
       - name: Publish single-file framework-dependent exe
         run: |
-          dotnet publish src/AppPilot.csproj $PUBLISH_ARGS --output publish/build
+          dotnet publish src/AppPilot/AppPilot.csproj $PUBLISH_ARGS --output publish/build
 
       - name: Publish single-file framework-dependent broker
         run: |
-          dotnet publish AppPilot.AdminBroker/AppPilot.AdminBroker.csproj $PUBLISH_ARGS --output publish/broker
+          dotnet publish src/AppPilot.AdminBroker/AppPilot.AdminBroker.csproj $PUBLISH_ARGS --output publish/broker
 
       - name: Bundle artifact
         run: |
           mkdir -p publish/artifact
           cp publish/build/AppPilot.exe publish/artifact/AppPilot.exe
           cp publish/broker/AppPilot.AdminBroker.exe publish/artifact/AppPilot.AdminBroker.exe
-          cp src/AppData.example.json publish/artifact/AppData.example.json
+          cp src/AppPilot/AppData.example.json publish/artifact/AppData.example.json
 
           for exe in AppPilot.exe AppPilot.AdminBroker.exe; do
             test -s "publish/artifact/$exe" || { echo "Missing or empty publish/artifact/$exe"; exit 1; }

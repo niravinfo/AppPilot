@@ -13,9 +13,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AppPilot.csproj" />
-    <ProjectReference Include="..\..\AppPilot.AdminBroker.Protocol\AppPilot.AdminBroker.Protocol.csproj" />
-    <ProjectReference Include="..\..\AppPilot.AdminBroker\AppPilot.AdminBroker.csproj" />
+    <ProjectReference Include="..\..\src\AppPilot\AppPilot.csproj" />
+    <ProjectReference Include="..\..\src\AppPilot.AdminBroker.Protocol\AppPilot.AdminBroker.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\AppPilot.AdminBroker\AppPilot.AdminBroker.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/AppPilot/AppPilot.csproj" />
+  <Project Path="src/AppPilot.AdminBroker.Protocol/AppPilot.AdminBroker.Protocol.csproj" />
+  <Project Path="src/AppPilot.AdminBroker/AppPilot.AdminBroker.csproj" />
+  <Project Path="tests/AppPilot.Tests/AppPilot.Tests.csproj" />
+</Solution>
