@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="..\AppPilot.Build.props" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -22,7 +21,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include=".github\copilot-instructions.md" />
     <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
