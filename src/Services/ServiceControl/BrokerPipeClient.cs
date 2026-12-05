@@ -15,7 +15,10 @@ public sealed class BrokerPipeClient : IBrokerPipeClient
     // The elevated helper listens for 30 s after its own cold start. Keep the
     // client window longer so a slow startup is not mistaken for a dead helper.
     private const int ConnectTimeoutMs = 35_000;
-    private const int CommandTimeoutSeconds = 60;
+    // Uninstall can take ~80 s in the broker (sc stop 25 s + wait for Stopped
+    // 30 s + sc delete 25 s). Stay above that so the client never gives up and
+    // reports failure while the broker can still finish removing the service.
+    private const int CommandTimeoutSeconds = 120;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
