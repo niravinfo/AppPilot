@@ -1,0 +1,6 @@
+<Project>
+  <!-- Shared output root for both executables. -->
+  <PropertyGroup>
+    <AppPilotOutputRoot>$(MSBuildThisFileDirectory)artifacts\bin\</AppPilotOutputRoot>
+  </PropertyGroup>
+</Project>

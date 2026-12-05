@@ -24,6 +24,16 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
 
+    env:
+      PUBLISH_ARGS: >-
+        --configuration Release
+        --runtime win-x64
+        --no-self-contained
+        -p:PublishSingleFile=true
+        -p:DebugType=None
+        -p:DebugSymbols=false
+        -p:EnableWindowsTargeting=true
+
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -66,27 +76,11 @@ jobs:
 
       - name: Publish single-file framework-dependent exe
         run: |
-          dotnet publish src/AppPilot.csproj \
-            --configuration Release \
-            --runtime win-x64 \
-            --no-self-contained \
-            -p:PublishSingleFile=true \
-            -p:DebugType=None \
-            -p:DebugSymbols=false \
-            -p:EnableWindowsTargeting=true \
-            --output publish/build
+          dotnet publish src/AppPilot.csproj $PUBLISH_ARGS --output publish/build
 
       - name: Publish single-file framework-dependent broker
         run: |
-          dotnet publish AppPilot.AdminBroker/AppPilot.AdminBroker.csproj \
-            --configuration Release \
-            --runtime win-x64 \
-            --no-self-contained \
-            -p:PublishSingleFile=true \
-            -p:DebugType=None \
-            -p:DebugSymbols=false \
-            -p:EnableWindowsTargeting=true \
-            --output publish/broker
+          dotnet publish AppPilot.AdminBroker/AppPilot.AdminBroker.csproj $PUBLISH_ARGS --output publish/broker
 
       - name: Bundle artifact
         run: |

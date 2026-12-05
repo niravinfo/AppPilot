@@ -1,10 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\AppPilot.Build.props" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <OutDir>$(AppPilotOutputRoot)$(Configuration)\$(RuntimeIdentifier)\</OutDir>
     <AssemblyName>AppPilot</AssemblyName>
     <RootNamespace>AppPilot</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
