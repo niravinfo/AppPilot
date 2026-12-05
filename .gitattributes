@@ -4,10 +4,15 @@
 
 # Binary files - never convert line endings
 *.png binary
+*.PNG binary
 *.jpg binary
+*.JPG binary
 *.jpeg binary
+*.JPEG binary
 *.gif binary
+*.GIF binary
 *.ico binary
+*.ICO binary
 
 # Files consumed by Linux tooling/CI - keep LF
 *.sh text eol=lf
