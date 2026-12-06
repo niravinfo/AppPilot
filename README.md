@@ -468,7 +468,7 @@ A comprehensive example showing all features:
 }
 ```
 
-See [`AppData.example.json`](src/AppData.example.json) for a full example.
+See [`AppData.example.json`](src/AppPilot/AppData.example.json) for a full example.
 
 ---
 
@@ -513,10 +513,6 @@ Seamless dark mode for late-night coding sessions.
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests on [GitHub](https://github.com/niravinfo/AppPilot).
-
-### Feature Requests
-
-Have ideas for new features? Check out our [Feature Ideas](FEATURE_IDEAS.md) document for planned enhancements, or suggest your own!
 
 ---
 
