@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version_override:
-        description: 'Version to release (e.g. 1.2.3 or 1.2.3-beta.1). Leave blank to use version from .csproj.'
+        description: 'Version to release (e.g. 1.2.3 or 1.2.3-beta.1). Leave blank to use version from Directory.Build.props.'
         required: false
         default: ''
       prerelease:
@@ -56,9 +56,9 @@ jobs:
             VERSION="${{ github.event.inputs.version_override }}"
             echo "Using override version: $VERSION"
           else
-            # Manual run with no override: fall back to .csproj
-            VERSION=$(dotnet msbuild src/AppPilot/AppPilot.csproj -getProperty:Version -nologo 2>/dev/null | tr -d '[:space:]')
-            echo "Using .csproj version: $VERSION"
+            # Manual run with no override: fall back to Directory.Build.props (single source of truth)
+            VERSION=$(dotnet msbuild Directory.Build.props -getProperty:Version -nologo 2>/dev/null | tr -d '[:space:]')
+            echo "Using Directory.Build.props version: $VERSION"
           fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "tag=v$VERSION" >> $GITHUB_OUTPUT
