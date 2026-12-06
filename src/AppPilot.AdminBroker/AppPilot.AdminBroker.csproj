@@ -10,7 +10,6 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Exe referenced by AppPilot, so skip self-contained validation. -->
     <ShouldBeValidatedAsExecutableReference>false</ShouldBeValidatedAsExecutableReference>
-    <Version>0.13.0-beta.1</Version>
   </PropertyGroup>
 
   <ItemGroup>
