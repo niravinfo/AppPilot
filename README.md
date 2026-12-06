@@ -514,10 +514,6 @@ Seamless dark mode for late-night coding sessions.
 
 Contributions are welcome! Please feel free to submit issues or pull requests on [GitHub](https://github.com/niravinfo/AppPilot).
 
-### Feature Requests
-
-Have ideas for new features? Check out our [Feature Ideas](FEATURE_IDEAS.md) document for planned enhancements, or suggest your own!
-
 ---
 
 ## License
